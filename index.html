@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>AGC Extractor de Facturas con IA</title>
+<style>
+  :root {
+    --morado:      #7c3aed;
+    --morado-osc:  #6d28d9;
+    --fondo:       #f4f2fb;
+    --panel:       #ffffff;
+    --borde:       #e2e0ef;
+    --texto:       #1e1b2e;
+    --texto-suave: #6b7280;
+    --ok:          #16a34a;
+    --medio:       #d97706;
+    --bajo:        #dc2626;
+    --sombra:      0 10px 30px rgba(30, 27, 46, 0.10);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+    background: linear-gradient(160deg, #ece7fb 0%, #f4f2fb 60%);
+    color: var(--texto);
+    display: flex;
+    justify-content: center;
+    padding: 18px 16px;
+  }
+  .app { width: 100%; max-width: 940px; display: flex; flex-direction: column; gap: 14px; }
+
+  .header {
+    background: linear-gradient(135deg, var(--morado) 0%, var(--morado-osc) 100%);
+    color: #fff;
+    padding: 18px 22px;
+    border-radius: 16px;
+    box-shadow: var(--sombra);
+  }
+  .header h1 { margin: 0 0 3px; font-size: 21px; }
+  .header p  { margin: 0; font-size: 13.5px; opacity: 0.92; }
+
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: start; }
+  @media (max-width: 720px) { .grid { grid-template-columns: 1fr; } }
+
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--borde);
+    border-radius: 16px;
+    box-shadow: var(--sombra);
+    padding: 16px 18px;
+  }
+  .card__title { margin: 0 0 12px; font-size: 15.5px; font-weight: 700; display: flex; gap: 8px; align-items: center; }
+
+  textarea {
+    width: 100%;
+    min-height: 260px;
+    padding: 12px 14px;
+    font-family: "Consolas", "Courier New", monospace;
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--texto);
+    background: #faf9ff;
+    border: 1.5px solid var(--borde);
+    border-radius: 10px;
+    outline: none;
+    resize: vertical;
+  }
+  textarea:focus { border-color: var(--morado); background: #fff; }
+
+  .btn-row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+  .btn {
+    padding: 13px 18px;
+    font-size: 15px;
+    font-weight: 700;
+    color: #fff;
+    background: var(--morado);
+    border: none;
+    border-radius: 10px;
+    cursor: pointer;
+    transition: background 0.15s, transform 0.05s;
+  }
+  .btn:hover { background: var(--morado-osc); }
+  .btn:active { transform: scale(0.98); }
+  .btn--sec { background: #4b5563; }
+  .btn--sec:hover { background: #374151; }
+  .btn--ghost { background: #ede9fe; color: var(--morado-osc); }
+  .btn--ghost:hover { background: #ddd6fe; }
+
+  /* Tabla de resultados */
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  thead th {
+    text-align: left;
+    background: #f3f0fd;
+    color: var(--morado-osc);
+    padding: 9px 10px;
+    border-bottom: 2px solid var(--borde);
+    font-size: 12.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.3px;
+  }
+  tbody td { padding: 7px 10px; border-bottom: 1px solid var(--borde); vertical-align: top; }
+  tbody tr:hover { background: #faf9ff; }
+  .campo-nombre { font-weight: 600; white-space: nowrap; }
+  td.valor input {
+    width: 100%;
+    padding: 6px 8px;
+    font-family: inherit;
+    font-size: 13.5px;
+    border: 1px solid var(--borde);
+    border-radius: 6px;
+    background: #fff;
+    color: var(--texto);
+  }
+  td.valor input:focus { border-color: var(--morado); outline: none; }
+
+  .conf {
+    display: inline-block;
+    min-width: 52px;
+    text-align: center;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-weight: 700;
+    font-size: 12px;
+    color: #fff;
+  }
+  .conf--ok   { background: var(--ok); }
+  .conf--medio{ background: var(--medio); }
+  .conf--bajo { background: var(--bajo); }
+
+  .sub-title { margin: 16px 0 6px; font-size: 13px; font-weight: 700; color: var(--texto-suave); }
+  .vacio { color: var(--texto-suave); font-style: italic; padding: 8px 2px; }
+  .footer { text-align: center; font-size: 12px; color: var(--texto-suave); }
+</style>
+</head>
+<body>
+  <main class="app">
+    <header class="header">
+      <h1>🧾 AGC Extractor de Facturas con IA</h1>
+      <p>Pega el texto de una factura y extrae sus datos en formato estructurado — sin conexión ni dependencias.</p>
+    </header>
+
+    <div class="grid">
+      <!-- Entrada -->
+      <section class="card">
+        <h2 class="card__title">📄 Texto de la factura</h2>
+        <textarea id="entrada" placeholder="Pega aquí el texto de la factura..."></textarea>
+        <div class="btn-row">
+          <button class="btn" id="btn-extraer" type="button">Extraer datos ✨</button>
+          <button class="btn btn--ghost" id="btn-ejemplo" type="button">Cargar ejemplo</button>
+        </div>
+      </section>
+
+      <!-- Resultados -->
+      <section class="card">
+        <h2 class="card__title">📊 Datos extraídos (editable)</h2>
+        <div id="resultado">
+          <p class="vacio">Aún no hay datos. Pega una factura y pulsa «Extraer datos».</p>
+        </div>
+        <div class="btn-row" id="acciones" style="display:none;">
+          <button class="btn btn--sec" id="btn-csv" type="button">Exportar CSV ⬇</button>
+          <button class="btn btn--sec" id="btn-json" type="button">Exportar JSON ⬇</button>
+        </div>
+      </section>
+    </div>
+
+    <div class="footer">
+      Extracción determinista local (regex + heurísticas). Enganche a un LLM/OCR real: opcional y documentado.
+    </div>
+  </main>
+
+<script>
+/* =========================================================================
+   AGC Extractor de Facturas con IA — iteración 1
+   Extracción determinista de campos de una factura a partir de su texto.
+   JavaScript puro, sin librerías ni CDNs. El motor de extracción es una
+   función pura (extraerFactura) reutilizable por el autotest check.js.
+   ========================================================================= */
+
+/* ---------- Utilidades ---------- */
+// Convierte un texto de importe (1.234,56 o 1,234.56 o 1234.56) a número.
+function parseImporte(txt) {
+  if (txt == null) return null;
+  let s = String(txt).replace(/[^0-9.,-]/g, '').trim();
+  if (!s) return null;
+  const tieneComa = s.indexOf(',') !== -1;
+  const tienePunto = s.indexOf('.') !== -1;
+  if (tieneComa && tienePunto) {
+    // El último separador es el decimal.
+    if (s.lastIndexOf(',') > s.lastIndexOf('.')) {
+      s = s.replace(/\./g, '').replace(',', '.');       // formato 1.234,56
+    } else {
+      s = s.replace(/,/g, '');                          // formato 1,234.56
+    }
+  } else if (tieneComa) {
+    s = s.replace(',', '.');                             // 1234,56
+  }
+  const n = parseFloat(s);
+  return isNaN(n) ? null : n;
+}
+
+// Redondea a 2 decimales de forma segura.
+function r2(n) { return Math.round((n + Number.EPSILON) * 100) / 100; }
+
+/* ---------- Motor de extracción (determinista) ---------- */
+// Devuelve { campos: [...], lineas: [...] } donde cada campo tiene
+// { campo, clave, valor, confianza }.
+function extraerFactura(texto) {
+  const t = String(texto || '');
+  const lineasTexto = t.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+
+  // Busca el primer grupo capturado de la primera regex que coincida.
+  function buscar(regexes) {
+    for (const re of regexes) {
+      const m = t.match(re);
+      if (m && m[1]) return m[1].trim();
+    }
+    return null;
+  }
+
+  // Proveedor: etiqueta explícita o primera línea no vacía como heurística.
+  let proveedor = buscar([
+    /(?:proveedor|empresa|raz[oó]n social|emisor|vendedor)\s*[:\-]\s*(.+)/i
+  ]);
+  let confProveedor = proveedor ? 90 : 0;
+  if (!proveedor && lineasTexto.length) {
+    proveedor = lineasTexto[0];
+    confProveedor = 55; // heurística: primera línea
+  }
+
+  // Fecha: formatos dd/mm/aaaa, dd-mm-aaaa, aaaa-mm-dd.
+  const fecha = buscar([
+    /(?:fecha(?:\s+de\s+emisi[oó]n)?)\s*[:\-]?\s*(\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4})/i,
+    /(?:fecha)\s*[:\-]?\s*(\d{4}[\/\-]\d{1,2}[\/\-]\d{1,2})/i,
+    /(\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4})/
+  ]);
+
+  // Número de factura.
+  const numero = buscar([
+    /(?:factura|comprobante|folio|invoice)\s*(?:n[°º.]?|no\.?|#|num(?:ero)?)?\s*[:\-]?\s*([A-Z0-9][A-Z0-9\-\/]{2,})/i,
+    /(?:n[°º]|folio|#)\s*[:\-]?\s*([A-Z0-9][A-Z0-9\-\/]{2,})/i
+  ]);
+
+  // Importes.
+  const subtotalTxt = buscar([/(?:subtotal|base imponible)\s*[:\-]?\s*([$€]?\s*[0-9][0-9.,]*)/i]);
+  const ivaTxt      = buscar([/(?:iva|impuesto|i\.v\.a\.?|tax)\s*(?:\(?\s*\d{1,2}\s*%?\)?)?\s*[:\-]?\s*([$€]?\s*[0-9][0-9.,]*)/i]);
+  const totalTxt    = buscar([/(?:total\s+a\s+pagar|importe\s+total|\btotal)\s*[:\-]?\s*([$€]?\s*[0-9][0-9.,]*)/i]);
+
+  const subtotal = parseImporte(subtotalTxt);
+  const iva      = parseImporte(ivaTxt);
+  let   total    = parseImporte(totalTxt);
+
+  // Coherencia: si falta el total pero hay subtotal+iva, lo calcula.
+  let confTotal = total != null ? 88 : 0;
+  if (total == null && subtotal != null) {
+    total = r2(subtotal + (iva || 0));
+    confTotal = 60; // calculado, no leído
+  }
+
+  // Líneas de detalle: descripción  cantidad  precio.
+  const lineas = extraerLineas(lineasTexto);
+
+  const campos = [
+    { campo: 'Proveedor',  clave: 'proveedor', valor: proveedor,                       confianza: confProveedor },
+    { campo: 'Fecha',      clave: 'fecha',     valor: fecha,                           confianza: fecha ? 85 : 0 },
+    { campo: 'Número',     clave: 'numero',    valor: numero,                          confianza: numero ? 85 : 0 },
+    { campo: 'Subtotal',   clave: 'subtotal',  valor: subtotal != null ? subtotal : null, confianza: subtotal != null ? 88 : 0 },
+    { campo: 'IVA',        clave: 'iva',       valor: iva != null ? iva : null,        confianza: iva != null ? 82 : 0 },
+    { campo: 'Total',      clave: 'total',     valor: total != null ? total : null,    confianza: confTotal }
+  ];
+
+  return { campos: campos, lineas: lineas };
+}
+
+// Extrae líneas de detalle: "descripcion ... cantidad ... precio".
+function extraerLineas(lineasTexto) {
+  const res = [];
+  const re = /^(.*?\S)\s+(\d+(?:[.,]\d+)?)\s+[$€]?\s*(\d[\d.,]*)$/;
+  for (const linea of lineasTexto) {
+    const bajo = linea.toLowerCase();
+    // Ignora líneas de totales/cabeceras.
+    if (/subtotal|total|iva|impuesto|factura|fecha|proveedor|cliente|descrip/i.test(bajo)) continue;
+    const m = linea.match(re);
+    if (m) {
+      const cantidad = parseImporte(m[2]);
+      const precio = parseImporte(m[3]);
+      if (cantidad != null && precio != null) {
+        res.push({ descripcion: m[1].trim(), cantidad: cantidad, precio: precio });
+      }
+    }
+  }
+  return res;
+}
+
+/* Exporta como módulo para el autotest (Node) sin afectar al navegador. */
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = { extraerFactura, extraerLineas, parseImporte };
+}
+
+/* ==========================  Capa de interfaz  ========================== */
+if (typeof document !== 'undefined') {
+  const $entrada  = document.getElementById('entrada');
+  const $extraer  = document.getElementById('btn-extraer');
+  const $ejemplo  = document.getElementById('btn-ejemplo');
+  const $resultado= document.getElementById('resultado');
+  const $acciones = document.getElementById('acciones');
+  const $csv      = document.getElementById('btn-csv');
+  const $json     = document.getElementById('btn-json');
+
+  const EJEMPLO = [
+    'Comercializadora AGC S.A.',
+    'Factura N°: A-2026-0473',
+    'Fecha: 12/07/2026',
+    'Cliente: Distribuidora del Norte',
+    '',
+    'Descripcion            Cantidad     Precio',
+    'Teclado mecanico RGB   2            45.00',
+    'Monitor 24 pulgadas    3            120.50',
+    'Cable HDMI 2m          5            6.90',
+    '',
+    'Subtotal: 685.50',
+    'IVA (16%): 109.68',
+    'Total a pagar: $795.18'
+  ].join('\n');
+
+  let ultimaExtraccion = null;
+
+  function claseConf(c) {
+    if (c >= 80) return 'conf--ok';
+    if (c >= 50) return 'conf--medio';
+    return 'conf--bajo';
+  }
+  function fmtValor(v) {
+    if (v === null || v === undefined || v === '') return '';
+    return String(v);
+  }
+
+  function crearCelInput(valor) {
+    const td = document.createElement('td');
+    td.className = 'valor';
+    const inp = document.createElement('input');
+    inp.type = 'text';
+    inp.value = fmtValor(valor);
+    td.appendChild(inp);
+    return td;
+  }
+
+  function render(datos) {
+    $resultado.textContent = '';
+
+    // Tabla de campos.
+    const tabla = document.createElement('table');
+    const thead = document.createElement('thead');
+    const trh = document.createElement('tr');
+    ['Campo', 'Valor', 'Confianza'].forEach(h => {
+      const th = document.createElement('th');
+      th.textContent = h;
+      trh.appendChild(th);
+    });
+    thead.appendChild(trh);
+    tabla.appendChild(thead);
+
+    const tbody = document.createElement('tbody');
+    datos.campos.forEach(c => {
+      const tr = document.createElement('tr');
+      const tdCampo = document.createElement('td');
+      tdCampo.className = 'campo-nombre';
+      tdCampo.textContent = c.campo;
+      tr.appendChild(tdCampo);
+      tr.appendChild(crearCelInput(c.valor));
+      const tdConf = document.createElement('td');
+      const badge = document.createElement('span');
+      badge.className = 'conf ' + claseConf(c.confianza);
+      badge.textContent = c.confianza + '%';
+      tdConf.appendChild(badge);
+      tr.appendChild(tdConf);
+      tbody.appendChild(tr);
+    });
+    tabla.appendChild(tbody);
+    $resultado.appendChild(tabla);
+
+    // Tabla de líneas de detalle.
+    const titLineas = document.createElement('p');
+    titLineas.className = 'sub-title';
+    titLineas.textContent = 'Líneas de detalle (' + datos.lineas.length + ')';
+    $resultado.appendChild(titLineas);
+
+    if (datos.lineas.length === 0) {
+      const vac = document.createElement('p');
+      vac.className = 'vacio';
+      vac.textContent = 'No se detectaron líneas de detalle.';
+      $resultado.appendChild(vac);
+    } else {
+      const tl = document.createElement('table');
+      const th2 = document.createElement('thead');
+      const trh2 = document.createElement('tr');
+      ['Descripción', 'Cantidad', 'Precio'].forEach(h => {
+        const th = document.createElement('th');
+        th.textContent = h;
+        trh2.appendChild(th);
+      });
+      th2.appendChild(trh2);
+      tl.appendChild(th2);
+      const tb2 = document.createElement('tbody');
+      datos.lineas.forEach(l => {
+        const tr = document.createElement('tr');
+        tr.appendChild(crearCelInput(l.descripcion));
+        tr.appendChild(crearCelInput(l.cantidad));
+        tr.appendChild(crearCelInput(l.precio));
+        tb2.appendChild(tr);
+      });
+      tl.appendChild(tb2);
+      $resultado.appendChild(tl);
+    }
+
+    $acciones.style.display = 'flex';
+  }
+
+  // Lee los valores actuales de la tabla (respeta ediciones del usuario).
+  function leerDatosEditados() {
+    const tablas = $resultado.querySelectorAll('table');
+    const campos = {};
+    if (tablas[0]) {
+      tablas[0].querySelectorAll('tbody tr').forEach((tr, i) => {
+        const clave = ultimaExtraccion.campos[i].clave;
+        const inp = tr.querySelector('input');
+        campos[clave] = inp ? inp.value : '';
+      });
+    }
+    const lineas = [];
+    if (tablas[1]) {
+      tablas[1].querySelectorAll('tbody tr').forEach(tr => {
+        const inps = tr.querySelectorAll('input');
+        lineas.push({
+          descripcion: inps[0] ? inps[0].value : '',
+          cantidad: inps[1] ? inps[1].value : '',
+          precio: inps[2] ? inps[2].value : ''
+        });
+      });
+    }
+    return { campos: campos, lineas: lineas };
+  }
+
+  function descargar(nombre, contenido, tipo) {
+    const blob = new Blob([contenido], { type: tipo });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = nombre;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }
+
+  function aCSV(datos) {
+    const filas = [];
+    filas.push('seccion,campo,valor');
+    Object.keys(datos.campos).forEach(k => {
+      filas.push(['campo', k, csvSeguro(datos.campos[k])].join(','));
+    });
+    datos.lineas.forEach((l, i) => {
+      filas.push(['linea_' + (i + 1), 'descripcion', csvSeguro(l.descripcion)].join(','));
+      filas.push(['linea_' + (i + 1), 'cantidad', csvSeguro(l.cantidad)].join(','));
+      filas.push(['linea_' + (i + 1), 'precio', csvSeguro(l.precio)].join(','));
+    });
+    return filas.join('\n');
+  }
+  function csvSeguro(v) {
+    const s = (v == null ? '' : String(v));
+    return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  }
+
+  $extraer.addEventListener('click', () => {
+    ultimaExtraccion = extraerFactura($entrada.value);
+    render(ultimaExtraccion);
+  });
+  $ejemplo.addEventListener('click', () => { $entrada.value = EJEMPLO; });
+  $csv.addEventListener('click', () => descargar('factura.csv', aCSV(leerDatosEditados()), 'text/csv'));
+  $json.addEventListener('click', () => descargar('factura.json', JSON.stringify(leerDatosEditados(), null, 2), 'application/json'));
+
+  // Modo demo para capturas (?demo=1): carga el ejemplo y extrae automáticamente.
+  if (new URLSearchParams(location.search).get('demo') === '1') {
+    $entrada.value = EJEMPLO;
+    ultimaExtraccion = extraerFactura(EJEMPLO);
+    render(ultimaExtraccion);
+  }
+}
+</script>
+</body>
+</html>

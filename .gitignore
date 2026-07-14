@@ -1,0 +1,15 @@
+
+# Artefactos de wrangler / Cloudflare
+# Dependencias
+# Entorno / secretos
+# Perfil aislado del navegador para capturas (no versionar)
+# Sistema
+*.pyc
+.DS_Store
+.env
+.env.local
+.wrangler/
+Thumbs.db
+__pycache__/
+_edge_profile/
+node_modules/
